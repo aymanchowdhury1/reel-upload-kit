@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Reel Upload Kit</title>
+<meta name="claude:search" content="Upload a short video or reel, pick YouTube, PipraTube, Instagram or Facebook, and get a title, description, tags, hashtags and mentions to copy. A social media caption and SEO generator.">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#eef1f7;--card:#fff;--ink:#141a2e;--mute:#5a6178;--line:#c9cfde;--hi:#3b2fd0;--on:#fff}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#111527;--card:#1a1f36;--ink:#edeffa;--mute:#a4abc6;--line:#353c5c;--hi:#a79dff;--on:#111527}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#111527;--card:#1a1f36;--ink:#edeffa;--mute:#a4abc6;--line:#353c5c;--hi:#a79dff;--on:#111527}
+*{box-sizing:inherit}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,"Noto Sans Bengali",sans-serif}
+main{max-width:640px;margin:auto;padding:20px 16px 48px}h1{font-size:1.8rem;margin:0 0 4px}p{margin:4px 0;color:var(--mute)}
+label{display:block;font-weight:600;margin:18px 0 6px}
+input,textarea,select{width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+video{display:block;max-width:100%;max-height:300px;margin:10px auto 0;border-radius:10px}
+.pf{display:flex;flex-wrap:wrap;gap:8px}.pf label{margin:0;padding:8px 14px;border:1px solid var(--line);border-radius:99px;background:var(--card);cursor:pointer}.pf input{width:auto;margin-right:6px}
+button{font:inherit;font-weight:600;cursor:pointer;border:1px solid var(--hi);border-radius:8px;background:none;color:var(--hi);padding:4px 12px}
+#go{width:100%;margin-top:20px;padding:14px;background:var(--hi);color:var(--on)}#go:disabled{opacity:.5}
+section{background:var(--card);border-radius:12px;padding:14px;margin-top:16px}h2{margin:0;font-size:1.2rem}
+.row{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}.row div{white-space:pre-wrap;overflow-wrap:anywhere}.row header{display:flex;justify-content:space-between;font-weight:600}
+</style></head><body><main>
+<h1>Reel Upload Kit</h1>
+<p>Pick your platforms, add your video. It studies the video, searches current trends and writes the text.</p>
+<label for="file">Your reel or short</label><input type="file" id="file" accept="video/*">
+<video id="vid" controls muted playsinline hidden></video>
+<label for="note">Extra notes (optional)</label>
+<textarea id="note" rows="3" placeholder="The tool cannot hear the audio. If speech or music matters, say it here."></textarea>
+<label>Platforms</label><div class="pf" id="pf"></div>
+<label for="lang">Language</label><select id="lang"><option>Bangla + English mix</option><option>Bangla</option><option>English</option><option>Banglish</option></select>
+<label for="me">Your account or page name (optional)</label><input id="me" placeholder="Channel or page name, or its link">
+<label for="who">Accounts to mention (optional)</label><input id="who" placeholder="@yourpage, @friend">
+<button id="go">Analyze again</button>
+<p id="msg" role="status"></p><div id="out"></div>
+</main><script>
+const $=id=>document.getElementById(id);
+const P=["YouTube Shorts","PipraTube","Instagram Reels","Facebook Reels"];
+P.forEach((n,i)=>{const l=document.createElement("label"),c=document.createElement("input");c.type="checkbox";c.value=n;c.checked=i!=1;l.append(c,n);$("pf").append(l)});
+let sample=null,url;
+const ready=(window.claude?claude.use("sample"):Promise.resolve(null)).then(s=>sample=s).catch(()=>{});
+$("file").onchange=()=>{const f=$("file").files[0];if(!f)return;URL.revokeObjectURL(url);url=URL.createObjectURL(f);$("vid").src=url;$("vid").hidden=false;$("out").textContent="";$("msg").textContent="";$("go").click()};
+const once=(el,ev)=>new Promise((ok,no)=>{const t=setTimeout(()=>no({message:"This video could not be read. Try an MP4 file."}),8000);el.addEventListener(ev,()=>{clearTimeout(t);ok()},{once:true})});
+async function frames(n){
+ const v=document.createElement("video");v.muted=true;v.playsInline=true;v.preload="auto";
+ const loaded=once(v,"loadeddata");v.src=url;await loaded;
+ const k=Math.min(1,640/Math.max(v.videoWidth,v.videoHeight)),c=document.createElement("canvas");
+ c.width=v.videoWidth*k;c.height=v.videoHeight*k;const out=[],d=isFinite(v.duration)?v.duration:5;
+ for(let i=0;i<n;i++){const s=once(v,"seeked");v.currentTime=d*(i+.5)/n;await s;c.getContext("2d").drawImage(v,0,0,c.width,c.height);out.push(await new Promise(r=>c.toBlob(r,"image/jpeg",.8)))}
+ return out;
+}
+function row(box,name,text){
+ const r=document.createElement("div"),h=document.createElement("header"),b=document.createElement("button"),t=document.createElement("div");
+ r.className="row";h.append(name,b);b.textContent="Copy";t.textContent=text;r.append(h,t);box.append(r);
+ b.onclick=()=>navigator.clipboard.writeText(text).then(()=>b.textContent="Copied",()=>{getSelection().selectAllChildren(t);b.textContent="Selected, now copy"});
+}
+$("go").onclick=async()=>{
+ const pick=[...document.querySelectorAll("#pf input:checked")].map(c=>c.value),m=$("msg");
+ if(!url)return m.textContent="Choose a video first.";
+ if(!pick.length)return m.textContent="Pick at least one platform.";
+ $("go").disabled=true;$("out").textContent="";m.textContent="Reading your video…";
+ try{
+  await ready;
+  if(!sample)throw{message:"Writing is not available here. Open this page on claude.ai while signed in."};
+  const lim=await sample.limits();
+  if(!lim.images)throw{message:"This view cannot read video frames, so nothing was written."};
+  const images=await frames(Math.min(6,lim.images.maxCount||6));
+  const web=!!lim.webSearch,today=new Date().toISOString().slice(0,10);
+  $("file").disabled=true;
+  m.textContent=web?"Studying the video and searching trends… this can take a few minutes.":"Writing… live search is not available in this view.";
+  const r=await sample(`The images are frames, in order, from one short vertical video. First work out the niche, subject and any on-screen text. Today is ${today}. ${web?"Then search the web for what is trending now for this niche on each chosen platform: hashtags, keywords, title styles. Base your choices on what you find, and do not claim a trend you did not find.":"You cannot search, so do not claim anything is trending."} Creator's notes: ${JSON.stringify($("note").value)}. Language: ${$("lang").value}.
+Write upload text to earn the most views on each of: ${pick.join(", ")}. Make each platform different. Be accurate to the video; no false clickbait.
+The creator's own account: ${JSON.stringify($("me").value)}. If given and you can search, look for its public posts and fit their niche and style; in "trends", say whether you found it.
+Platform rules: YouTube Shorts needs a searchable title, a description and search tags. Instagram Reels has no separate title, so "title" is the first caption line; use at most 5 hashtags. Facebook Reels needs a conversational caption that invites shares. PipraTube: search for its rules and say if you find none.
+Cover is 2-5 words of text to put on the video or thumbnail. Time is a suggested posting time in Bangladesh time, stated as an estimate.
+Title: under 70 characters with a strong hook. Description: hook in the first line, then a question or call to action. Hashtags: 3-5 for YouTube and Instagram, 3-8 elsewhere, mixing niche and broad. Tags: comma-separated search keywords. Mentions: use only these handles: ${JSON.stringify($("who").value)}; if empty, use "". Never invent a handle. Tip: one concrete improvement to the video or thumbnail.
+Reply with only JSON, no other text: {"video":"one line on what you saw","trends":"two sentences on what you found","results":[{"platform":"","title":"","description":"","tags":"","hashtags":"","mentions":"","cover":"","time":"","tip":""}]}`,{images,webSearch:web,cache:false});
+  const res=JSON.parse(r.text.slice(r.text.indexOf("{"),r.text.lastIndexOf("}")+1));
+  const top=document.createElement("section");$("out").append(top);
+  if(res.video)row(top,"What I saw",String(res.video));
+  if(res.trends)row(top,web?"Trends found":"Note",String(res.trends));
+  for(const s of r.sources||[]){if(!/^https?:/.test(s.url))continue;const a=document.createElement("a"),d=document.createElement("div");a.href=s.url;a.target="_blank";a.rel="noopener";a.textContent=s.title||s.url;a.style.color="var(--hi)";d.append(a);top.append(d)}
+  for(const x of res.results){const s=document.createElement("section"),h=document.createElement("h2");h.textContent=x.platform;s.append(h);
+   [["Title","title"],["Description","description"],["Tags","tags"],["Hashtags","hashtags"],["Mentions","mentions"],["Text on the video","cover"],["When to post","time"],["Tip","tip"]].forEach(([n,k])=>{if(x[k])row(s,n,String(x[k]))});$("out").append(s)}
+  m.textContent="Done. Check each line before you post.";
+ }catch(e){m.textContent=e.code=="rate_limited"?"Too many requests. Wait a little, then try again.":e.message||"Writing failed. Try again."}
+ $("go").disabled=false;$("file").disabled=false;
+};
+</script></body></html>
